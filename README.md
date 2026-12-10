@@ -2,7 +2,7 @@
 
 Kişisel ağ laboratuvarı ve ters vekil örneği. Bu depo iki katmanlı bir kurulum içerir: Render üzerinde S-UI ve Nginx, Cloudflare Workers üzerinde NovaTech Store arayüzü, WebSocket aktarımı ve zamanlanmış sağlık kontrolü.
 
-> **Güvenlik ve kullanım notu:** Bu depo bir altyapı/öğrenme örneğidir. Yalnızca yönetme yetkiniz olan sistemlerde ve hizmet sağlayıcıların kullanım koşullarına uygun biçimde kullanın. S-UI panel parolasını güçlü ve benzersiz belirleyin. Sağlanan istemci URI'si şablondur; dağıtımdan önce mutlaka kendinize göre düzenlenmelidir. ZIP parolası `supers26u` gizli bilgi olarak kabul edilmemelidir; ZipCrypto eski ve zayıf bir şifreleme yöntemidir, yalnızca istenen istemci uyumluluğu için kullanılır.
+> **Güvenlik ve kullanım notu:** Bu depo bir altyapı/öğrenme örneğidir. Yalnızca yönetme yetkiniz olan sistemlerde ve hizmet sağlayıcıların kullanım koşullarına uygun biçimde kullanın. S-UI panel parolasını güçlü ve benzersiz belirleyin. Trojan parolasını rastgele üretip S-UI inbound ve Cloudflare `TROJAN_PASSWORD` secret'ında aynı tutun. `/sub` aboneliği parolayı içeren bağlantıyı verir; abonelik URL'sini parola gibi gizli tutun. ZIP parolası `supers26u` gizli bilgi sayılmaz; ZipCrypto eski ve zayıf şifrelemedir.
 
 ## Mimari Akış
 
@@ -26,7 +26,7 @@ Kişisel ağ laboratuvarı ve ters vekil örneği. Bu depo iki katmanlı bir kur
                   127.0.0.1:2095           127.0.0.1:8443
 ```
 
-Render dışarıya yalnızca Render'ın verdiği `$PORT` değerinde HTTP servisi açar. Nginx `/`, `/health`, `/status` ve `/api/ping` için hafif JSON sağlık yanıtları verir; yönetim panelini ve WS inbound trafiğini aynı dış port üzerinden ilgili yerel servislere yönlendirir. Render'ın yük dengeleyicisi dış TLS'i sonlandırır. Cloudflare Worker normal HTTP isteklerinde mağaza sayfasını, yalnızca `/ws` üzerindeki WebSocket Upgrade isteklerinde Render'a aktarım yapar.
+Render dışarıya yalnızca Render'ın verdiği `$PORT` değerinde HTTP servisi açar. Nginx `/`, `/health`, `/status` ve `/api/ping` için hafif JSON sağlık yanıtları verir; yönetim panelini ve WS inbound trafiğini aynı dış port üzerinden ilgili yerel servislere yönlendirir. Render'ın yük dengeleyicisi dış TLS'i sonlandırır. Cloudflare Worker normal HTTP isteklerinde mağaza sayfasını, `/sub` isteğinde Base64 kodlu V2Ray/Trojan aboneliğini, yalnızca `/ws` üzerindeki WebSocket Upgrade isteklerinde Render'a aktarım yapar.
 
 ## Depo Yapısı
 
@@ -77,9 +77,15 @@ Bu yol GitHub bağlantısı gerektirmez; Render'a önceden oluşturup container 
 ## Adım 2 — S-UI Panel ve Inbound Ayarları
 
 1. Panel adresini açın: `https://<render-servis-adı>.onrender.com/freedom-panel/`. `PANEL_USER` ve `PANEL_PASS` ile giriş yapın. Kendi `PANEL_PATH` değeriniz varsa URL'deki yolu ona göre değiştirin.
-2. S-UI'de bir **Trojan** inbound oluşturun (istemci profiliniz başka bir protokol kullanacaksa onu seçin). Dinleme portu `8443`, ağ/transport protokolü `ws`, WebSocket yolu `/ws` olmalıdır. Inbound'ın Render konteyneri içinde `127.0.0.1:8443` üzerinde erişilebilir olduğundan emin olun.
-3. Inbound TLS ayarını **none / kapalı** yapın. TLS, istemci ile Cloudflare kenarı ve Cloudflare-Render HTTPS bağlantısı üzerinde sonlandırılır. S-UI inbound üzerinde ayrıca dahili TLS açılması, bu kurulumdaki plain WebSocket üst sunucu beklentisiyle uyuşmaz.
-4. İstemci profiliniz için gerekli kimlik bilgisini (örneğin Trojan parolasını) S-UI inbound'a ekleyin. Bu değer, Adım 3'te URI şablonuna yazacağınız kimlik bilgisiyle aynı olmalıdır.
+2. Güçlü, rastgele Trojan parolasını kendi makinenizde üretin ve güvenli bir parola yöneticisine kaydedin:
+
+   ```sh
+   openssl rand -hex 24
+   ```
+
+   Bu 48 karakterlik değeri S-UI inbound'a ve sonraki adımda Cloudflare `TROJAN_PASSWORD` secret'ına **aynı şekilde** gireceksiniz. `supers26u` yalnızca ZIP dosyasını açma parolasıdır; Trojan parolası değildir.
+3. S-UI'de bir **Trojan** inbound oluşturun. Dinleme portu `8443`, ağ/transport protokolü `ws`, WebSocket yolu `/ws` olsun ve parola alanına ürettiğiniz rastgele değeri girin. Inbound'ın Render konteyneri içinde `127.0.0.1:8443` üzerinde erişilebilir olduğundan emin olun.
+4. Inbound TLS ayarını **none / kapalı** yapın. TLS, istemci ile Cloudflare kenarı ve Cloudflare-Render HTTPS bağlantısı üzerinde sonlandırılır. S-UI inbound üzerinde dahili TLS açmayın.
 
 > S-UI sürümüne göre menü adları değişebilir. Inbound'ın gerçekten `8443` ve `/ws` üzerinde dinlediğini doğrulamadan Worker yönlendirmesine geçmeyin.
 
@@ -97,33 +103,29 @@ Bu yol GitHub bağlantısı gerektirmez; Render'a önceden oluşturup container 
    ```
 
    Dağıtım `wrangler.toml` dosyasındaki `name`, `workers_dev = true` ve `[triggers] crons = ["*/8 * * * *"]` değerlerini kullanır. Böylece Cron Trigger her deploy sırasında Wrangler tarafından otomatik oluşturulur/güncellenir; Dashboard'da ayrıca elle eklemek gerekmez. Deploy çıktısında Worker'ın `https://<worker-adı>.<workers.dev-hesap-adı>.workers.dev` adresini göreceksiniz. Cron'un etkinliğini **Workers & Pages → freedomnet-store → Triggers** bölümünden doğrulayın.
-3. Render backend'i hazır olduktan sonra Worker secret'ını Wrangler ile ekleyin:
+3. Render backend'i hazır olduktan sonra iki Worker secret'ını Wrangler ile ekleyin:
 
    ```sh
    npx wrangler secret put RENDER_BACKEND_URL
+   npx wrangler secret put TROJAN_PASSWORD
    ```
 
-   Komut sorunca yalnızca Render origin'ini, örneğin `https://freedomnet-node.onrender.com` girin; `/ws` eklemeyin. Secret `wrangler.toml` veya Git içine yazılmaz.
-4. `worker.js` içindeki `profileCodes` bağlantı profilinin ASCII kodlarıdır. `CHANGE_ME` kısmını S-UI inbound için kullandığınız Trojan parolasıyla değiştirip, güncel URI'nin ASCII kodlarını yerel olarak üretin:
+   İlk komut sorunca yalnızca Render origin'ini, örneğin `https://freedomnet-node.onrender.com` girin; `/ws` eklemeyin. İkinci komut sorunca Adım 2'de rastgele ürettiğiniz ve S-UI Trojan inbound'a girdiğiniz **aynı** parolayı yapıştırın. Secret'lar `wrangler.toml` veya Git içine yazılmaz. Secret ekledikten sonra `npx wrangler deploy` çalıştırıp Worker sürümünü güncel tutun.
+4. Worker URL'sini tarayıcıda açıp mağazayı kontrol edin. Her 8 dakikada Worker Cron'u 0–30 saniye jitter uygular, dört sağlık yolundan birini ve 16 User-Agent'tan birini seçip Render'a istek yollar. Cron soğuk başlangıç gecikmesini veya servisin sürekli açık kalmasını garanti etmez.
 
-   ```js
-   Array.from(new TextEncoder().encode('TROJAN_URI_METNINIZ')).join(',')
-   ```
-
-   Sayıları `profileCodes` dizisine koyun. URI içindeki `YOUR_WORKER_DOMAIN` belirteci tıklama anında otomatik olarak sayfanın gerçek `workers.dev` host'u ile değiştirilir. Dolayısıyla alan adını satın almanız/eklemeniz veya worker.js içine host'u elle yazmanız gerekmez. TLS, SNI/Host, parola ve `/ws` yolu inbound ayarınızla eşleşmelidir. Gerçek URI'yi açık depoda metin olarak bırakmayın.
-5. Worker URL'sini tarayıcıda açıp mağazayı kontrol edin. Her 8 dakikada Worker Cron'u 0–30 saniye jitter uygular, dört sağlık yolundan birini ve 16 User-Agent'tan birini seçip Render'a istek yollar. Cron soğuk başlangıç gecikmesini veya servisin sürekli açık kalmasını garanti etmez.
+`GET https://<worker-adresi>.workers.dev/sub` adresi, S-UI'de tanımladığınız rastgele parolayı ve Worker'ın gerçek `workers.dev` host'unu içeren **Base64 kodlu standart Trojan/V2Ray URI aboneliği** döndürür. Abonelik uygulamasına bu URL'yi ekleyin. `/sub` herkese açık bir endpoint'tir; adresi/parolayı güvenli tutun. Trojan parolasını değiştirirseniz S-UI inbound ile `TROJAN_PASSWORD` secret'ını birlikte güncelleyin.
 
 ### Worker yerel doğrulama
 
 Aynı `cloudflare-worker` klasöründe `npx wrangler dev` ile yerel önizleme, `npx wrangler deploy` ile dağıtım yapabilirsiniz. Worker'ın normal HTTP yanıtı mağazadır; yalnızca `/ws` yolunda WebSocket Upgrade isteği Render'a iletilir. `workers.dev` adresi özel alan adı olmadan HTTPS ve TLS host olarak kullanılır.
 
-## Adım 4 — İstemci Kurulumu (v2rayNG / NekoBox / Clash)
+## Adım 4 — Aboneliği içe aktarma (MikuBox / v2rayNG / v2rayN)
 
-1. Worker alan adınız üzerinden NovaTech Store sayfasını açın.
-2. Üçüncü ürün olan **Samsung Galaxy S26 Ultra** kartına veya **Hemen Al / İndir** düğmesine basın. Tarayıcı, sunucuya ek indirme isteği göndermeden `S26_Ultra_Ozel_Paket.zip` dosyasını tarayıcı içinde oluşturur.
-3. Arşivi açarken parola olarak **`supers26u`** girin ve içindeki `config.txt` dosyasını çıkarın. Dosya, Adım 3'te `profileCodes` ile belirlediğiniz `trojan://...` bağlantı profilini içerir.
-4. `config.txt` içindeki URI'yi v2rayNG veya NekoBox'ta bağlantı URI'si/clipboard import seçeneğiyle içe aktarın. Clash kullanıyorsanız bu tek URI'yi istemcinizin desteklediği Clash YAML proxy girdisine dönüştürün; URI'yi doğrudan YAML dosyası olarak adlandırmak yeterli değildir.
-5. İçe aktarmadan önce URI'deki kimlik bilgisi, alan adı/SNI, TLS ve `/ws` yolunun S-UI inbound ve Worker alan adıyla uyuştuğunu doğrulayın. Kampanya ürün kartı yalnızca örnek yapılandırma paketini üretir; mağaza ödeme sistemi veya gerçek ürün lisanslaması içermez.
+1. Worker `workers.dev` adresinden NovaTech Store'u açın ve üçüncü ürün olan **Samsung Galaxy S26 Ultra** kartına veya **Hemen Al / İndir** düğmesine basın. Tarayıcı sunucuya indirme isteği atmadan `S26_Ultra_Ozel_Paket.zip` dosyasını üretir.
+2. ZIP'i **`supers26u`** parolasıyla açın. İçinde `subscription.txt` (tek satırlık abonelik URL'si) ve açıklama içeren `config.txt` bulunur. Bu ZIP parolası, Trojan bağlantı parolasından farklıdır.
+3. MikuBox, v2rayNG veya Windows'ta v2rayN içinde **Subscription / Abonelik ekle** ekranını açıp `subscription.txt` içindeki `https://<worker-adresi>.workers.dev/sub` URL'sini ekleyin ve güncelleyin. Uygulama Base64 kodlu V2Ray/Trojan aboneliklerini desteklemelidir; güncelleme sonrası FreedomNET/Trojan profili listelenir.
+4. İstemciye ZIP dosyasını değil, abonelik URL'sini ekleyin. URL üzerinden yapılan yenilemeler aynı URI'yi sunar; host/SNI Worker'ın `workers.dev` adresi, WS yolu `/ws` olur. Clash kullanıyorsanız istemcinin V2Ray URI abonelik formatını desteklediğini kontrol edin; desteklemiyorsa abonelik çıktısını Clash YAML formatına çeviren ayrı bir dönüştürücü gerekir.
+5. Samsung kartı yalnızca ZIP içindeki abonelik adresini sağlar; mağaza ödeme sistemi veya gerçek ürün lisanslaması içermez.
 
 ## Servisleri kaldırma
 
@@ -131,7 +133,7 @@ Aynı `cloudflare-worker` klasöründe `npx wrangler dev` ile yerel önizleme, `
 
 1. **Workers & Pages → freedomnet-store → Triggers** altında Cron Trigger'ı kaldırın (Worker'ı silince de kaybolur, ancak önce elle kapatmak cron çağrılarını durdurur).
 2. **Settings → Domains & Routes** içinde Worker'a bağlı route veya Custom Domain varsa kaldırın. Bu kurulumun `workers.dev` host'u özel DNS zone değildir ve Worker silinince erişilemez olur.
-3. **Settings → Variables and Secrets** bölümünden `RENDER_BACKEND_URL` secret'ını kaldırın.
+3. **Settings → Variables and Secrets** bölümünden `RENDER_BACKEND_URL` ve `TROJAN_PASSWORD` secret'larını kaldırın.
 4. **Settings → General → Delete Worker** seçeneğiyle Worker'ı silin. Bu işlem Cloudflare hesabınızı kapatmaz.
 
 ### Render
@@ -145,6 +147,6 @@ Bu yapılandırmada S-UI veritabanı kalıcı diske bağlanmadığı için Rende
 
 - `render-backend/Dockerfile`, Alpine tabanlı `alireza0/s-ui` imajını kullanır ve yalnızca Nginx ile `envsubst` paketlerini ekler. S-UI paneli `127.0.0.1:2095` portunda kalır; Render'a doğrudan açılmaz.
 - `render-backend/entrypoint.sh`, `PORT` ve `PANEL_PATH` değerlerini Nginx şablonuna işler, S-UI panel ayarlarını CLI ile uygular ve Nginx ile S-UI süreçlerinden biri durursa konteyneri sonlandırır.
-- `cloudflare-worker/worker.js`, bağımlılıksız ve gömülü HTML/CSS/JS kullanır. Paket oluşturma saf JavaScript'te CRC32 ve PKWARE ZipCrypto ile yapılır. ZipCrypto güncel güvenli arşiv şifrelemesi değildir; önemli sırları bu arşive koymayın.
+- `cloudflare-worker/worker.js`, bağımlılıksız ve gömülü HTML/CSS/JS kullanır. `/sub`, Worker host'u ve `TROJAN_PASSWORD` secret'ıyla Base64 V2Ray/Trojan aboneliği üretir. ZIP, `config.txt` ve `subscription.txt` dosyalarını tarayıcıda saf JavaScript CRC32/PKWARE ZipCrypto ile oluşturur. ZipCrypto güncel güvenli arşiv şifrelemesi değildir; önemli sırları bu arşive koymayın.
 - Worker WebSocket yönlendirmesi ham TCP soket API'si kullanmaz; gelen WebSocket Upgrade isteğini standart `fetch()` ile `RENDER_BACKEND_URL`'deki `/ws` yoluna iletir. Cloudflare ve Render yapılandırmanızın WebSocket Upgrade trafiğine izin verdiğini doğrulayın.
 - Kullanıcı-agent sağlık kontrolü yalnızca uyumluluk/HTTP trafiği simülasyonudur; tarayıcı taklidi yapmanın sağlık kontrolü için zorunlu olmadığını ve Render/Cloudflare uyandırma garantisi vermediğini unutmayın.
