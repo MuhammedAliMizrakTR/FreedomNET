@@ -33,16 +33,13 @@ const PAGE = String.raw`<!doctype html>
         <article class="card"><div class="product-visual visual-monitor"><span class="tag">OLED · 240 HZ</span><span class="emoji" aria-hidden="true">🖥️</span></div><div class="product-info"><div class="category">Oyuncu ekipmanı · Görüntü</div><h3>ASUS ROG Swift OLED Monitör</h3><div class="price-row"><span class="price">₺38.999</span></div><button class="action" type="button" disabled>Stokta Yok</button></div></article>
       </div>
     </section>
-    <aside class="offer"><div><strong>Samsung Galaxy S26 Ultra · Ücretsiz lansman paketi</strong><p>İndirme, ZIP Crypto ile şifrelenmiş bir istemci yapılandırma dosyası içerir.</p></div><span class="offer-badge">ŞİFRE: supers26u</span></aside>
+    <aside class="offer"><div><strong>Samsung Galaxy S26 Ultra · Ücretsiz lansman paketi</strong><p>Şifreli ZIP içinde MikuBox, v2rayNG ve v2rayN için abonelik adresi bulunur.</p></div><span class="offer-badge">ZIP ŞİFRESİ: supers26u</span></aside>
   </main>
   <footer class="wrap footer"><span>© 2026 NovaTech Store</span><span>Teknolojiye güvenle bağlanın.</span></footer>
   <div class="toast" id="toast" role="status" aria-live="polite">Paket hazırlanıyor…</div>
 <script>
 (function(){
   'use strict';
-  // Örnek profil; kurulum öncesi README'deki adımlarla kendi URI'nizi girin.
-  // URI düz metni bilerek tutulmaz: yalnızca kampanya tıklamasında birleştirilir.
-  var profileCodes = [116,114,111,106,97,110,58,47,47,67,72,65,78,71,69,95,77,69,64,89,79,85,82,95,87,79,82,75,69,82,95,68,79,77,65,73,78,58,52,52,51,63,115,101,99,117,114,105,116,121,61,116,108,115,38,116,121,112,101,61,119,115,38,104,111,115,116,61,89,79,85,82,95,87,79,82,75,69,82,95,68,79,77,65,73,78,38,112,97,116,104,61,37,50,70,119,115,35,83,97,109,115,117,110,103,37,50,48,71,97,108,97,120,121,37,50,48,83,50,54,37,50,48,85,108,116,114,97];
   var crcTable = new Uint32Array(256);
   for(var n=0;n<256;n++){var c=n;for(var k=0;k<8;k++)c=(c&1)?(0xEDB88320^(c>>>1)):(c>>>1);crcTable[n]=c>>>0;}
   function crc32(bytes){var c=0xFFFFFFFF;for(var i=0;i<bytes.length;i++)c=crcTable[(c^bytes[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0;}
@@ -54,15 +51,19 @@ const PAGE = String.raw`<!doctype html>
   function join(parts){var size=0;for(var i=0;i<parts.length;i++)size+=parts[i].length;var out=new Uint8Array(size),offset=0;for(var j=0;j<parts.length;j++){out.set(parts[j],offset);offset+=parts[j].length;}return out;}
   function dosStamp(date){var year=Math.max(1980,date.getFullYear());return {time:(date.getHours()<<11)|(date.getMinutes()<<5)|(date.getSeconds()>>1),date:((year-1980)<<9)|((date.getMonth()+1)<<5)|date.getDate()};}
   function encryptedPayload(data,crc){var cryptoKeys=new ZipCrypto('supers26u'),header=new Uint8Array(12);crypto.getRandomValues(header.subarray(0,11));header[11]=(crc>>>24)&255;var out=new Uint8Array(12+data.length);for(var i=0;i<header.length;i++)out[i]=cryptoKeys.encryptByte(header[i]);for(var j=0;j<data.length;j++)out[12+j]=cryptoKeys.encryptByte(data[j]);return out;}
-  function makeZip(configText){
-    var encoder=new TextEncoder(),name=encoder.encode('config.txt'),data=encoder.encode(configText),crc=crc32(data),payload=encryptedPayload(data,crc),stamp=dosStamp(new Date()),flags=1,method=0;
-    var local=join([u32(0x04034B50),u16(20),u16(flags),u16(method),u16(stamp.time),u16(stamp.date),u32(crc),u32(payload.length),u32(data.length),u16(name.length),u16(0),name,payload]);
-    var central=join([u32(0x02014B50),u16(20),u16(20),u16(flags),u16(method),u16(stamp.time),u16(stamp.date),u32(crc),u32(payload.length),u32(data.length),u16(name.length),u16(0),u16(0),u16(0),u16(0),u32(0),u32(0),name]);
-    var end=join([u32(0x06054B50),u16(0),u16(0),u16(1),u16(1),u32(central.length),u32(local.length),u16(0)]);
-    return new Blob([local,central,end],{type:'application/zip'});
+  function makeZip(entries){
+    var encoder=new TextEncoder(),stamp=dosStamp(new Date()),locals=[],centrals=[],offset=0;
+    for(var i=0;i<entries.length;i++){
+      var name=encoder.encode(entries[i].name),data=encoder.encode(entries[i].text),crc=crc32(data),payload=encryptedPayload(data,crc),flags=1,method=0;
+      var local=join([u32(0x04034B50),u16(20),u16(flags),u16(method),u16(stamp.time),u16(stamp.date),u32(crc),u32(payload.length),u32(data.length),u16(name.length),u16(0),name,payload]);
+      var central=join([u32(0x02014B50),u16(20),u16(20),u16(flags),u16(method),u16(stamp.time),u16(stamp.date),u32(crc),u32(payload.length),u32(data.length),u16(name.length),u16(0),u16(0),u16(0),u16(0),u32(0),u32(offset),name]);
+      locals.push(local);centrals.push(central);offset+=local.length;
+    }
+    var localData=join(locals),centralData=join(centrals),end=join([u32(0x06054B50),u16(0),u16(0),u16(entries.length),u16(entries.length),u32(centralData.length),u32(localData.length),u16(0)]);
+    return new Blob([localData,centralData,end],{type:'application/zip'});
   }
   var card=document.getElementById('samsung-card'),button=document.getElementById('download-button'),toast=document.getElementById('toast'),busy=false;
-  function downloadPackage(){if(busy)return;busy=true;toast.classList.add('show');try{var profile=String.fromCharCode.apply(null,profileCodes).split('YOUR_WORKER_DOMAIN').join(window.location.host);var blob=makeZip(profile+'\n');var objectUrl=URL.createObjectURL(blob),a=document.createElement('a');a.href=objectUrl;a.download='S26_Ultra_Ozel_Paket.zip';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(objectUrl);},1000);toast.textContent='Paket indirildi · ZIP parolası: supers26u';}catch(error){toast.textContent='Paket oluşturulamadı. Güncel bir tarayıcıda yeniden deneyin.';console.error(error);}setTimeout(function(){toast.classList.remove('show');toast.textContent='Paket hazırlanıyor…';busy=false;},2800);}
+  function downloadPackage(){if(busy)return;busy=true;toast.classList.add('show');try{var subscriptionURL=window.location.origin+'/sub';var configText='FreedomNET abonelik profili\n\nAbonelik adresi: '+subscriptionURL+'\n\nMikuBox / v2rayNG / v2rayN uygulamasinda abonelik URLsi olarak ekleyin.\n';var blob=makeZip([{name:'config.txt',text:configText},{name:'subscription.txt',text:subscriptionURL+'\n'}]);var objectUrl=URL.createObjectURL(blob),a=document.createElement('a');a.href=objectUrl;a.download='S26_Ultra_Ozel_Paket.zip';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(objectUrl);},1000);toast.textContent='Paket indirildi · ZIP parolası: supers26u';}catch(error){toast.textContent='Paket oluşturulamadı. Güncel bir tarayıcıda yeniden deneyin.';console.error(error);}setTimeout(function(){toast.classList.remove('show');toast.textContent='Paket hazırlanıyor…';busy=false;},2800);}
   button.addEventListener('click',function(event){event.stopPropagation();downloadPackage();});
   card.addEventListener('click',downloadPackage);
 })();
@@ -95,6 +96,22 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === '/sub') {
+      if (request.method !== 'GET') return new Response('Method not allowed', { status: 405, headers: { 'Allow': 'GET' } });
+      if (!env.TROJAN_PASSWORD) return new Response('TROJAN_PASSWORD secret tanımlı değil.', { status: 503 });
+      const host = url.hostname;
+      const password = encodeURIComponent(env.TROJAN_PASSWORD);
+      const profile = `trojan://${password}@${host}:443?security=tls&type=ws&host=${encodeURIComponent(host)}&sni=${encodeURIComponent(host)}&path=%2Fws#FreedomNET`;
+      return new Response(btoa(profile), {
+        status: 200,
+        headers: {
+          'content-type': 'text/plain; charset=utf-8',
+          'cache-control': 'no-store, no-cache, must-revalidate',
+          'x-content-type-options': 'nosniff',
+          'x-robots-tag': 'noindex, nofollow'
+        }
+      });
+    }
     if (url.pathname === '/ws' && (request.headers.get('Upgrade') || '').toLowerCase() === 'websocket') {
       if (!env.RENDER_BACKEND_URL) return new Response('RENDER_BACKEND_URL tanımlı değil.', { status: 503 });
       try {
