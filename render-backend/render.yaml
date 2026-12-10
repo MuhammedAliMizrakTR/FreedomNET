@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: freedomnet-node
+    runtime: docker
+    plan: free
+    rootDir: render-backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: PANEL_USER
+        value: admin
+      - key: PANEL_PASS
+        sync: false
+      - key: PANEL_PATH
+        value: /freedom-panel
+      - key: GOMEMLIMIT
+        value: 350MiB
+      - key: GOGC
+        value: "50"
