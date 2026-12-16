@@ -33,7 +33,7 @@ const PAGE = String.raw`<!doctype html>
         <article class="card"><div class="product-visual visual-monitor"><span class="tag">OLED · 240 HZ</span><span class="emoji" aria-hidden="true">🖥️</span></div><div class="product-info"><div class="category">Oyuncu ekipmanı · Görüntü</div><h3>ASUS ROG Swift OLED Monitör</h3><div class="price-row"><span class="price">₺38.999</span></div><button class="action" type="button" disabled>Stokta Yok</button></div></article>
       </div>
     </section>
-    <aside class="offer"><div><strong>Samsung Galaxy S26 Ultra · Ücretsiz lansman paketi</strong><p>Şifreli ZIP içinde MikuBox, v2rayNG ve v2rayN için abonelik adresi bulunur.</p></div><span class="offer-badge">ZIP ŞİFRESİ: supers26u</span></aside>
+    <aside class="offer"><div><strong>Samsung Galaxy S26 Ultra · Ücretsiz lansman paketi</strong><p>Şifreli ZIP içinde MikuBox, v2rayNG ve v2rayN için abonelik adresi bulunur.</p></div></aside>
   </main>
   <footer class="wrap footer"><span>© 2026 NovaTech Store</span><span>Teknolojiye güvenle bağlanın.</span></footer>
   <div class="toast" id="toast" role="status" aria-live="polite">Paket hazırlanıyor…</div>
@@ -63,7 +63,7 @@ const PAGE = String.raw`<!doctype html>
     return new Blob([localData,centralData,end],{type:'application/zip'});
   }
   var card=document.getElementById('samsung-card'),button=document.getElementById('download-button'),toast=document.getElementById('toast'),busy=false;
-  function downloadPackage(){if(busy)return;busy=true;toast.classList.add('show');try{var subscriptionURL=window.location.origin+'/sub';var configText='FreedomNET abonelik profili\n\nAbonelik adresi: '+subscriptionURL+'\n\nMikuBox / v2rayNG / v2rayN uygulamasinda abonelik URLsi olarak ekleyin.\n';var blob=makeZip([{name:'config.txt',text:configText},{name:'subscription.txt',text:subscriptionURL+'\n'}]);var objectUrl=URL.createObjectURL(blob),a=document.createElement('a');a.href=objectUrl;a.download='S26_Ultra_Ozel_Paket.zip';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(objectUrl);},1000);toast.textContent='Paket indirildi · ZIP parolası: supers26u';}catch(error){toast.textContent='Paket oluşturulamadı. Güncel bir tarayıcıda yeniden deneyin.';console.error(error);}setTimeout(function(){toast.classList.remove('show');toast.textContent='Paket hazırlanıyor…';busy=false;},2800);}
+  function downloadPackage(){if(busy)return;busy=true;toast.classList.add('show');try{var subscriptionURL=window.location.origin+'/sub';var configText='FreedomNET abonelik profili\n\nAbonelik adresi: '+subscriptionURL+'\n\nMikuBox / v2rayNG / v2rayN uygulamasinda abonelik URLsi olarak ekleyin.\n';var blob=makeZip([{name:'config.txt',text:configText},{name:'subscription.txt',text:subscriptionURL+'\n'}]);var objectUrl=URL.createObjectURL(blob),a=document.createElement('a');a.href=objectUrl;a.download='S26_Ultra_Ozel_Paket.zip';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(objectUrl);},1000);toast.textContent='Paket indirildi.';}catch(error){toast.textContent='Paket oluşturulamadı. Güncel bir tarayıcıda yeniden deneyin.';console.error(error);}setTimeout(function(){toast.classList.remove('show');toast.textContent='Paket hazırlanıyor…';busy=false;},2800);}
   button.addEventListener('click',function(event){event.stopPropagation();downloadPackage();});
   card.addEventListener('click',downloadPackage);
 })();
