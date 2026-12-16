@@ -93,16 +93,37 @@ const USER_AGENTS = [
 const HEALTH_PATHS = ['/', '/health', '/status', '/api/ping'];
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+async function getOrCreateTrojanPassword(env) {
+  if (!env.TROJAN_STORE) throw new Error('TROJAN_STORE KV binding is not configured');
+  const key = 'freedomnet:trojan-password:v1';
+  let password = await env.TROJAN_STORE.get(key);
+  if (password) return password;
+
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  const generated = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  await env.TROJAN_STORE.put(key, generated);
+  // Read back the persisted value so subsequent subscription responses use the same credential.
+  password = await env.TROJAN_STORE.get(key);
+  return password || generated;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname === '/sub') {
+    if (url.pathname === '/sub' || url.pathname === '/sub/raw' || url.pathname === '/sub/password') {
       if (request.method !== 'GET') return new Response('Method not allowed', { status: 405, headers: { 'Allow': 'GET' } });
-      if (!env.TROJAN_PASSWORD) return new Response('TROJAN_PASSWORD secret tanımlı değil.', { status: 503 });
+      let password;
+      try {
+        password = await getOrCreateTrojanPassword(env);
+      } catch (error) {
+        console.error('Trojan password initialization failed:', String(error));
+        return new Response('Cloudflare KV binding TROJAN_STORE tanımlı değil veya erişilemiyor.', { status: 503 });
+      }
       const host = url.hostname;
-      const password = encodeURIComponent(env.TROJAN_PASSWORD);
-      const profile = `trojan://${password}@${host}:443?security=tls&type=ws&host=${encodeURIComponent(host)}&sni=${encodeURIComponent(host)}&path=%2Fws#FreedomNET`;
-      return new Response(btoa(profile), {
+      const profile = `trojan://${encodeURIComponent(password)}@${host}:443?security=tls&type=ws&host=${encodeURIComponent(host)}&sni=${encodeURIComponent(host)}&path=%2Fws#FreedomNET`;
+      const body = url.pathname === '/sub/raw' ? profile : (url.pathname === '/sub/password' ? password : btoa(profile));
+      return new Response(body, {
         status: 200,
         headers: {
           'content-type': 'text/plain; charset=utf-8',
